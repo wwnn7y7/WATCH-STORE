@@ -1,5 +1,4 @@
-// بيانات Supabase العامة فقط. ممنوع وضع Service Role Key هنا.
 window.STORE_CONFIG = {
-  url: "https://YOUR-PROJECT.supabase.co",
-  anonKey: "YOUR_SUPABASE_ANON_PUBLIC_KEY"
+  url: "https://yjabuatqohdyoggwelnt.supabase.co",
+  anonKey: "sb_publishable_hxxJNXgmPNsG0L2k2T_edA_5y29Lamf"
 };

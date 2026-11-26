@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إدارة WATCH STORE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090909;color:#eee;font-family:Arial,Tahoma,sans-serif;line-height:1.7}
+.wrap{max-width:950px;width:94%;margin:25px auto}
+h1{text-align:center;direction:ltr;letter-spacing:2px}
+.box{background:#151515;border:1px solid #333;border-radius:9px;padding:18px;margin:16px 0}
+label{display:block;margin:12px 0 5px;color:#ccc}
+input,textarea,select{width:100%;padding:12px;background:#090909;border:1px solid #444;color:white;border-radius:4px;font:inherit}
+textarea{min-height:75px}
+button{padding:10px 15px;background:#eee;color:#111;border:0;border-radius:4px;font:inherit;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.secondary{background:#333;color:white}.danger{background:#733;color:white}
+.hidden{display:none}.msg{color:#bbb;font-size:13px;overflow-wrap:anywhere}
+.item{display:flex;gap:12px;align-items:center;border-top:1px solid #333;padding:12px 0;flex-wrap:wrap}
+.item img{width:70px;height:70px;object-fit:cover;border-radius:5px}.grow{flex:1;min-width:130px}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.tabs button{background:#292929;color:#eee;flex:1;min-width:130px}
+.tabs button.active{background:#eee;color:#111}
+.panel{display:none}.panel.active{display:block}
+.order{border-top:1px solid #383838;padding:15px 0}
+.orderhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.order p{margin:5px 0;color:#ccc}
+.orderdetails{background:#0c0c0c;border:1px solid #333;padding:10px;border-radius:6px;margin:9px 0}
+.status{max-width:230px}
+.small{font-size:12px;color:#aaa}
+.total{font-weight:bold;color:#fff}
+</style>
+</head>
+<body>
+<main class="wrap">
+<h1>WATCH STORE</h1>
+<p style="text-align:center;color:#aaa">لوحة إدارة المتجر</p>
+
+<section class="box" id="loginBox">
+<h2>تسجيل دخول المدير</h2>
+<p class="msg">سجّل بالبريد وكلمة المرور اللذين أنشأتهما في Supabase.</p>
+<label for="email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="username">
+<label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password">
+<div class="actions"><button id="loginBtn" type="button">تسجيل الدخول</button></div>
+<p id="loginMsg" class="msg" role="status"></p>
+</section>
+
+<section id="app" class="hidden">
+<div class="actions" style="justify-content:space-between;align-items:center">
+<p class="msg" id="adminEmail"></p>
+<button class="secondary" id="logoutBtn" type="button">تسجيل الخروج</button>
+</div>
+<nav class="tabs">
+<button type="button" class="active" data-tab="productsPanel">المنتجات</button>
+<button type="button" data-tab="ordersPanel">طلبات الزبائن <span id="ordersCount"></span></button>
+</nav>
+
+<section class="panel active" id="productsPanel">
+<div class="box">
+<h2>إضافة / تعديل منتج</h2>
+<input id="pid" type="hidden">
+<label for="productName">اسم المنتج</label><input id="productName" placeholder="ساعة كلاسيكية سوداء">
+<label for="description">الوصف</label><textarea id="description"></textarea>
+<label for="price">السعر بالدينار العراقي</label><input id="price" type="number" min="0" step="1">
+<label for="stock">الكمية المتوفرة</label><input id="stock" type="number" min="0" step="1">
+<label for="image">صورة المنتج</label><input id="image" type="file" accept="image/*">
+<p class="msg" id="imageNote">اختر صورة واضحة.</p>
+<div class="actions">
+<button id="saveBtn" type="button">حفظ المنتج</button>
+<button class="secondary" id="resetBtn" type="button">تفريغ الحقول</button>
+</div>
+<p id="formMsg" class="msg" role="status"></p>
+</div>
+<div class="box"><h2>منتجات المتجر</h2><div id="list" class="msg">جارٍ التحميل...</div></div>
+</section>
+
+<section class="panel" id="ordersPanel">
+<div class="box">
+<div class="orderhead"><h2 style="margin:0">طلبات الزبائن</h2><button class="secondary" id="refreshOrders" type="button">تحديث الطلبات</button></div>
+<p class="msg">تظهر هنا الطلبات التي أُرسلت من الموقع.</p>
+<div id="ordersList" class="msg">اضغط تحديث الطلبات لعرض الطلبات.</div>
+</div>
+</section>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = {
+    loginBox:$("loginBox"),app:$("app"),email:$("email"),password:$("password"),
+    loginMsg:$("loginMsg"),loginBtn:$("loginBtn"),adminEmail:$("adminEmail"),
+    pid:$("pid"),productName:$("productName"),description:$("description"),
+    price:$("price"),stock:$("stock"),image:$("image"),imageNote:$("imageNote"),
+    formMsg:$("formMsg"),saveBtn:$("saveBtn"),resetBtn:$("resetBtn"),
+    list:$("list"),ordersList:$("ordersList"),ordersCount:$("ordersCount")
+  };
+  let db=null, all=[], orders=[];
+
+  function msg(node,text){node.textContent=text||"";}
+  function init(){
+    if(!window.supabase){msg(el.loginMsg,"تعذر تحميل مكتبة Supabase. تحقق من الإنترنت.");return false;}
+    if(!window.STORE_CONFIG||!window.STORE_CONFIG.url||!window.STORE_CONFIG.anonKey){
+      msg(el.loginMsg,"إعدادات config.js غير مكتملة. تأكد من وجود url و anonKey.");return false;
+    }
+    if(!db) db=window.supabase.createClient(window.STORE_CONFIG.url,window.STORE_CONFIG.anonKey);
+    return true;
+  }
+  function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  function money(v){return Number(v||0).toLocaleString("en-US")+" د.ع";}
+  function showTab(id){
+    document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
+    document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===id));
+    if(id==="ordersPanel") loadOrders();
+  }
+  async function login(){
+    if(!init())return;
+    el.loginBtn.disabled=true;msg(el.loginMsg,"جارٍ تسجيل الدخول...");
+    try{
+      const {data,error}=await db.auth.signInWithPassword({email:el.email.value.trim(),password:el.password.value});
+      if(error)throw error;
+      el.adminEmail.textContent="تم تسجيل الدخول: "+(data.user?.email||"");
+      await showApp();
+    }catch(e){msg(el.loginMsg,"تعذر تسجيل الدخول: "+(e.message||String(e)));}
+    finally{el.loginBtn.disabled=false;}
+  }
+  async function showApp(){
+    el.loginBox.classList.add("hidden");el.app.classList.remove("hidden");
+    await loadProducts();
+  }
+  async function logout(){
+    if(db)await db.auth.signOut();
+    el.app.classList.add("hidden");el.loginBox.classList.remove("hidden");
+    msg(el.loginMsg,"تم تسجيل الخروج.");
+  }
+  async function loadProducts(){
+    msg(el.list,"جارٍ تحميل المنتجات...");
+    try{
+      const {data,error}=await db.from("products").select("*").order("created_at",{ascending:false});
+      if(error)throw error;all=data||[];
+      if(!all.length){el.list.textContent="لا توجد منتجات بعد.";return;}
+      el.list.innerHTML=all.map(p=>`<div class="item">
+        ${p.image_url?`<img src="${esc(p.image_url)}" alt="">`:`<div style="width:70px">⌚</div>`}
+        <div class="grow"><b>${esc(p.name)}</b><br><small>${money(p.price)} · المخزون: ${esc(p.stock)}</small></div>
+        <button class="secondary" type="button" data-action="edit" data-id="${esc(p.id)}">تعديل</button>
+        <button class="danger" type="button" data-action="delete" data-id="${esc(p.id)}">حذف</button>
+      </div>`).join("");
+    }catch(e){el.list.textContent="تعذر تحميل المنتجات: "+(e.message||String(e));}
+  }
+  function resetForm(){
+    el.pid.value="";el.productName.value="";el.description.value="";el.price.value="";
+    el.stock.value="";el.image.value="";el.imageNote.textContent="اختر صورة واضحة.";msg(el.formMsg,"");
+  }
+  function editProduct(id){
+    const p=all.find(x=>String(x.id)===String(id));if(!p)return;
+    el.pid.value=p.id;el.productName.value=p.name||"";el.description.value=p.description||"";
+    el.price.value=p.price??"";el.stock.value=p.stock??"";el.image.value="";
+    el.imageNote.textContent="الصورة الحالية محفوظة. اختر صورة جديدة إذا تريد استبدالها.";
+    msg(el.formMsg,"أنت الآن تعدّل هذا المنتج.");window.scrollTo({top:0,behavior:"smooth"});
+  }
+  async function saveProduct(){
+    if(!init())return;
+    const name=el.productName.value.trim(),price=Number(el.price.value),stock=Number(el.stock.value);
+    if(!name||el.price.value===""||!Number.isFinite(price)||price<0||el.stock.value===""||!Number.isInteger(stock)||stock<0){
+      msg(el.formMsg,"تحقق من إدخال اسم المنتج والسعر والكمية بشكل صحيح.");return;
+    }
+    el.saveBtn.disabled=true;msg(el.formMsg,"جارٍ حفظ المنتج...");
+    try{
+      const old=all.find(x=>String(x.id)===String(el.pid.value));let imageUrl=old?.image_url||null;
+      const file=el.image.files&&el.image.files[0];
+      if(file){
+        const ext=(file.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"")||"jpg";
+        const path=Date.now()+"-"+Math.random().toString(36).slice(2)+"."+ext;
+        const {error}=await db.storage.from("product-images").upload(path,file,{contentType:file.type||"image/jpeg"});
+        if(error)throw new Error("فشل رفع الصورة: "+error.message);
+        imageUrl=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;
+      }
+      const row={name,description:el.description.value.trim(),price,stock,image_url:imageUrl,active:true};
+      const result=old?await db.from("products").update(row).eq("id",old.id):await db.from("products").insert(row);
+      if(result.error)throw result.error;
+      resetForm();msg(el.formMsg,"تم حفظ المنتج بنجاح.");await loadProducts();
+    }catch(e){msg(el.formMsg,"لم يتم الحفظ: "+(e.message||String(e)));}
+    finally{el.saveBtn.disabled=false;}
+  }
+  async function deleteProduct(id){
+    if(!confirm("تأكيد حذف المنتج؟"))return;
+    try{const {error}=await db.from("products").delete().eq("id",id);if(error)throw error;await loadProducts();}
+    catch(e){alert("تعذر الحذف: "+(e.message||String(e)));}
+  }
+  function itemSummary(items){
+    if(Array.isArray(items))return items.map(i=>{
+      const name=i.name||i.product_name||i.title||"منتج";
+      const qty=i.quantity??i.qty??1;const price=i.price??i.unit_price;
+      return `<div>${esc(name)} × ${esc(qty)}${price!=null?" — "+money(price):""}</div>`;
+    }).join("");
+    if(items&&typeof items==="object")return esc(JSON.stringify(items));
+    return esc(items||"لا توجد تفاصيل");
+  }
+  async function loadOrders(){
+    msg(el.ordersList,"جارٍ تحميل الطلبات...");
+    try{
+      const {data,error}=await db.from("orders").select("*").order("created_at",{ascending:false});
+      if(error)throw error;orders=data||[];
+      el.ordersCount.textContent=orders.length?"("+orders.length+")":"";
+      if(!orders.length){el.ordersList.textContent="لا توجد طلبات حالياً.";return;}
+      el.ordersList.innerHTML=orders.map(o=>{
+        const date=o.created_at?new Date(o.created_at).toLocaleString("ar-IQ"):"";
+        const status=o.status||"new";
+        return `<article class="order">
+          <div class="orderhead"><b>طلب رقم #${esc(o.id)}</b><span class="small">${esc(date)}</span></div>
+          <p><b>الاسم:</b> ${esc(o.customer_name)}</p>
+          <p><b>الهاتف:</b> ${esc(o.phone)}</p>
+          <p><b>المحافظة:</b> ${esc(o.governorate)}</p>
+          <p><b>العنوان:</b> ${esc(o.address)}</p>
+          <div class="orderdetails"><b>المنتجات:</b>${itemSummary(o.items)}
+          <p>المجموع: ${money(o.subtotal)}</p><p>أجور التوصيل: ${money(o.delivery_fee)}</p>
+          <p class="total">الإجمالي: ${money(o.total)}</p>
+          <p>طريقة الدفع: الدفع عند الاستلام</p></div>
+          <div class="actions"><label class="status">حالة الطلب
+            <select data-status-id="${esc(o.id)}">
+              <option value="new" ${status==="new"?"selected":""}>جديد</option>
+              <option value="processing" ${status==="processing"?"selected":""}>قيد التجهيز</option>
+              <option value="shipped" ${status==="shipped"?"selected":""}>تم الشحن</option>
+              <option value="completed" ${status==="completed"?"selected":""}>مكتمل</option>
+              <option value="cancelled" ${status==="cancelled"?"selected":""}>ملغي</option>
+            </select>
+          </label><button type="button" data-save-status="${esc(o.id)}">حفظ الحالة</button></div>
+          <p class="small" id="statusMsg-${esc(o.id)}"></p>
+        </article>`;
+      }).join("");
+    }catch(e){
+      el.ordersList.textContent="تعذر تحميل الطلبات: "+(e.message||String(e))+
+      " — تأكد من تنفيذ سياسات قراءة وتحديث جدول orders للمدير في Supabase.";
+    }
+  }
+  async function updateOrderStatus(id){
+    const select=el.ordersList.querySelector(`select[data-status-id="${CSS.escape(String(id))}"]`);
+    const note=$("statusMsg-"+id);if(!select)return;
+    const {error}=await db.from("orders").update({status:select.value}).eq("id",id);
+    if(error){msg(note,"تعذر تحديث الحالة: "+error.message);return;}
+    msg(note,"تم تحديث حالة الطلب."); 
+  }
+  document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+  el.loginBtn.addEventListener("click",login);
+  el.password.addEventListener("keydown",e=>{if(e.key==="Enter")login();});
+  el.saveBtn.addEventListener("click",saveProduct);el.resetBtn.addEventListener("click",resetForm);
+  el.logoutBtn.addEventListener("click",logout);
+  el.list.addEventListener("click",e=>{
+    const b=e.target.closest("button[data-action]");if(!b)return;
+    if(b.dataset.action==="edit")editProduct(b.dataset.id);
+    if(b.dataset.action==="delete")deleteProduct(b.dataset.id);
+  });
+  el.refreshOrders.addEventListener("click",loadOrders);
+  el.ordersList.addEventListener("click",e=>{
+    const b=e.target.closest("button[data-save-status]");if(b)updateOrderStatus(b.dataset.saveStatus);
+  });
+  if(init()){
+    db.auth.getSession().then(({data,error})=>{
+      if(error)msg(el.loginMsg,error.message);
+      if(data?.session){el.adminEmail.textContent="تم تسجيل الدخول: "+(data.session.user?.email||"");showApp();}
+    }).catch(e=>msg(el.loginMsg,e.message||String(e)));
+  }
+})();
+</script>
+</body>
+</html>
